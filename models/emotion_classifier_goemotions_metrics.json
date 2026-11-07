@@ -1,0 +1,58 @@
+{
+  "improved_svc": {
+    "dev": {
+      "accuracy": 0.5837730870712401,
+      "macro_f1": 0.40479232279137983,
+      "weighted_f1": 0.5320080118399357
+    },
+    "test": {
+      "accuracy": 0.5847494553376906,
+      "macro_f1": 0.3957844175674333,
+      "weighted_f1": 0.5366469695094365
+    }
+  },
+  "ensemble": {
+    "dev": {
+      "accuracy": 0.5833333333333334,
+      "macro_f1": 0.4721539275495285,
+      "weighted_f1": 0.5640602571228416
+    },
+    "test": {
+      "accuracy": 0.5860566448801743,
+      "macro_f1": 0.457041965162471,
+      "weighted_f1": 0.5668872893577376
+    }
+  },
+  "goemotions_60plus": {
+    "dev": {
+      "accuracy": 0.5740985048372911,
+      "macro_f1": 0.46341384217639253,
+      "weighted_f1": 0.5647486036857476
+    },
+    "test": {
+      "accuracy": 0.5721132897603486,
+      "macro_f1": 0.4518472056342297,
+      "weighted_f1": 0.5645747464356315
+    }
+  },
+  "embeddings_minilm_lr": {
+    "dev": {
+      "accuracy": 0.3232189973614776,
+      "macro_f1": 0.2832423452922612,
+      "weighted_f1": 0.3230404065820795
+    },
+    "test": {
+      "accuracy": 0.32788671023965144,
+      "macro_f1": 0.289534296987564,
+      "weighted_f1": 0.3255275496728491
+    }
+  },
+  "transformer_roberta_go_emotions": {
+    "model_id": "SamLowe/roberta-base-go_emotions",
+    "test": {
+      "accuracy": 0.6178649237472766,
+      "macro_f1": 0.5068572108242153,
+      "weighted_f1": 0.611172222121292
+    }
+  }
+}

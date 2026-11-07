@@ -1,0 +1,7 @@
+{
+  "prefer_transformer": true,
+  "model_id": "SamLowe/roberta-base-go_emotions",
+  "test_accuracy": 0.6178649237472766,
+  "test_macro_f1": 0.5068572108242153,
+  "reason": "Auto-promoted because test accuracy >= 60%"
+}

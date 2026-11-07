@@ -1,7 +1,80 @@
-venv/
-.env
+# ── Python ────────────────────────────────────────────────────────────────────
 __pycache__/
-*.pyc
-.DS_Store
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+
+# ── Virtual environments ───────────────────────────────────────────────────────
 venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+data/poverty_indicator/
+
+# ── Distribution / packaging ───────────────────────────────────────────────────
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+*.whl
+
+# ── Environment & secrets ──────────────────────────────────────────────────────
+.env
+.env.*
+*.env
+secrets.toml
+
+# ── Jupyter ────────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ── OS files ───────────────────────────────────────────────────────────────────
 .DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Streamlit ─────────────────────────────────────────────────────────────────
+.streamlit/secrets.toml
+
+# ── Audio temp files ──────────────────────────────────────────────────────────
+speech.mp3
+translation.mp3
+summarized.mp3
+summarized.wav
+guided_pipeline_result.mp3
+tmp_audio/
+*.mp3
+*.wav
+
+# ── Model files (large binaries — use Git LFS or document download steps) ─────
+# Comment these out if you WANT to push models to GitHub
+# models/*.pkl
+# models/*.bin
+# models/*.pt
+# models/*.onnx
+
+# ── Journal database (local user data — do not commit) ────────────────────────
+data/emotion_journal.db
+data/*.db
+
+# ── IDE & editor ──────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── Testing & coverage ────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+logs/

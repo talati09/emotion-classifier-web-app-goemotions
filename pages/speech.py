@@ -8,6 +8,8 @@ import base64
 import time
 
 def app():
+    if 'shared_text' not in st.session_state:
+        st.session_state.shared_text = ""
     
     model = {
         'English': 'en_core_web_sm',
@@ -74,6 +76,9 @@ def app():
                     textSpeech = r.recognize_google(audio_data)
                     st.success(textSpeech)
                     text_downloader(textSpeech)
+                    if st.button("Use this text in other tools"):
+                        st.session_state.shared_text = textSpeech
+                        st.success("Sent to shared workspace text. Open Translation or Emotion tab.")
 
                     # Text Summarization
                     if st.button("Text Summarization"):    
@@ -133,6 +138,8 @@ def app():
                     st.info(textFromSpeech)
                     if textFromSpeech:
                         text_downloader(textFromSpeech)
+                        st.session_state.shared_text = textFromSpeech
+                        st.success("Speech text saved to shared workspace text.")
             except Exception as e:
                 st.error(f'Could not process audio: {e}')
 if __name__ == "__main__":
