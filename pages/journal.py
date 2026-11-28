@@ -283,6 +283,7 @@ def _history_tab():
         st.markdown("#### Confidence Trend")
         trend_df = df.sort_values("ts").copy()
         trend_df["entry_num"] = range(1, len(trend_df) + 1)
+        trend_df["ts_str"] = trend_df["ts"].astype(str).str[:16]
         trend_chart = (
             alt.Chart(trend_df)
             .mark_line(point=True, color="#7c3aed")

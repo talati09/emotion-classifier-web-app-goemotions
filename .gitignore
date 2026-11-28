@@ -52,7 +52,8 @@ tmp_audio/
 *.wav
 
 # ── Model files (large binaries — use Git LFS or document download steps) ─────
-# Comment these out if you WANT to push models to GitHub
+# Exclude >100MB model file (exceeds GitHub's 100MB file size limit)
+models/emotion_classifier_goemotions_60plus.pkl
 # models/*.pkl
 # models/*.bin
 # models/*.pt
