@@ -1,5 +1,5 @@
 """
-Offline evaluation for the pickled emotion classifier: metrics + ROC / confusion matrix plots.
+Offline evaluation for the active emotion classifier: metrics + ROC / confusion matrix plots.
 Expects a CSV with text and label columns (column names are configurable).
 """
 
@@ -33,9 +33,9 @@ DEFAULT_SYNONYMS = {
 
 def _load_pipeline():
     try:
-        from model_loader import load_emotion_pipeline
+        from model_loader import load_best_available
 
-        return load_emotion_pipeline()
+        return load_best_available()[1]
     except FileNotFoundError:
         return None
 
@@ -141,7 +141,7 @@ def app():
 
     from model_loader import emotion_model_source
 
-    st.caption(f"Loaded model: **{emotion_model_source()}**")
+    st.caption(f"Loaded model: **{emotion_model_source(pipe)}**")
 
     model_classes = np.array([_normalize_label(c) for c in pipe.classes_])
     st.caption(f"Model classes ({len(model_classes)}): {', '.join(model_classes)}")
@@ -205,9 +205,8 @@ def app():
     y_true = work["label"].values
 
     with st.spinner("Running predictions…"):
-        y_pred = pipe.predict(X)
-        y_pred = np.array([_normalize_label(p) for p in y_pred])
         y_proba = pipe.predict_proba(X)
+        y_pred = model_classes[y_proba.argmax(axis=1)]
 
     class_to_idx = {c: i for i, c in enumerate(model_classes)}
     y_true_idx = np.array([class_to_idx[c] for c in y_true])
@@ -220,9 +219,13 @@ def app():
         y_true, y_pred, average="weighted", zero_division=0
     )
 
+    # The legacy RoBERTa backend returns independent sigmoid scores.
+    # Normalize for sklearn's multiclass AUC input contract.
+    row_totals = y_proba.sum(axis=1, keepdims=True)
+    auc_scores = np.divide(y_proba, row_totals, out=np.zeros_like(y_proba), where=row_totals > 0)
     try:
         auc_macro = roc_auc_score(
-            y_true_idx, y_proba, multi_class="ovr", average="macro", labels=np.arange(len(model_classes))
+            y_true_idx, auc_scores, multi_class="ovr", average="macro", labels=np.arange(len(model_classes))
         )
     except ValueError:
         auc_macro = float("nan")

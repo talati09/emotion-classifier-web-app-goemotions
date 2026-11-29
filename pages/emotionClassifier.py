@@ -7,7 +7,9 @@ import base64
 
 import emotion_db
 from emotion_explain import emotion_intensity, top_contributing_words, top_emotions
-from model_loader import load_emotion_pipeline, emotion_model_source, prefer_transformer
+from model_loader import (
+    emotion_model_source, load_emotion_pipeline, load_preferred_transformer, transformer_option,
+)
 
 pipe_lr = load_emotion_pipeline()
 _active_model = pipe_lr
@@ -15,16 +17,7 @@ _active_kind = "sklearn"
 
 
 def _default_model_choice() -> str:
-    """Transformer is default when eval showed >=60% and deps are installed."""
-    if prefer_transformer():
-        try:
-            from transformer_emotion import transformers_available
-
-            if transformers_available():
-                return "transformer"
-        except Exception:
-            pass
-    return "sklearn"
+    return "transformer" if transformer_option() else "sklearn"
 
 
 def _resolve_model():
@@ -33,13 +26,9 @@ def _resolve_model():
     choice = st.session_state.get("emotion_model_choice", _default_model_choice())
     if choice == "transformer":
         try:
-            from transformer_emotion import load_transformer_emotion_model, transformers_available
-
-            if transformers_available():
-                if _active_kind != "transformer":
-                    _active_model = load_transformer_emotion_model()
-                    _active_kind = "transformer"
-                return _active_model, "transformer"
+            _active_model = load_preferred_transformer()
+            _active_kind = "transformer"
+            return _active_model, _active_kind
         except Exception as e:
             st.warning(f"Transformer model unavailable ({e}). Using sklearn.")
             st.session_state.emotion_model_choice = "sklearn"
@@ -96,38 +85,20 @@ def app():
     _ensure_session_state()
     emotions_emoji_dict = _EMOJI
 
-    try:
-        from transformer_emotion import transformers_available
-
-        has_transformer = transformers_available()
-    except Exception:
-        has_transformer = False
-
-    if has_transformer:
-        model_options = [
-            "transformer (61.8% test acc — recommended)",
-            "sklearn (fast, local ~58%)",
-        ]
-        default_idx = 0 if st.session_state.emotion_model_choice == "transformer" else 1
-    else:
-        model_options = ["sklearn (fast, local)"]
-        default_idx = 0
-
+    source = transformer_option()
+    model_options = ["transformer", "sklearn"] if source else ["sklearn"]
+    current = st.session_state.emotion_model_choice
     picked = st.radio(
         "Model",
         model_options,
-        index=default_idx,
+        index=model_options.index(current) if current in model_options else 0,
         horizontal=True,
-        help="Transformer = SamLowe/roberta-base-go_emotions (measured 61.8% on GoEmotions test).",
+        format_func=lambda choice: f"Transformer ({source})" if choice == "transformer" else "Sklearn (local fallback)",
     )
-    st.session_state.emotion_model_choice = (
-        "transformer" if picked.startswith("transformer") else "sklearn"
-    )
+    st.session_state.emotion_model_choice = picked
 
     model, kind = _resolve_model()
-    source_label = (
-        "transformer/roberta-go_emotions" if kind == "transformer" else emotion_model_source()
-    )
+    source_label = emotion_model_source(model)
 
     st.markdown(
         f"""
@@ -160,10 +131,10 @@ def app():
     st.write(f"{text}")
     col1, col2, col3 = st.columns(3)
 
-    prediction = model.predict([text])[0]
     datePrediction = datetime.now()
     probability = model.predict_proba([text])
     proba_row = np.asarray(probability).ravel()
+    prediction = model.classes_[proba_row.argmax()]
     confidence = emotion_intensity(proba_row)
 
     with col1:

@@ -45,7 +45,7 @@ def app():
         """
     )
     pipe = _get_pipe()
-    st.caption(f"Active model: `{emotion_model_source()}` · {len(pipe.classes_)} classes")
+    st.caption(f"Active model: `{emotion_model_source(pipe)}` · {len(pipe.classes_)} classes")
 
     tab_batch, tab_live, tab_report, tab_escalation = st.tabs(
         ["Batch CSV / paste", "Live multi-emotion", "Session mood report", "🚨 Escalation Detector"]

@@ -65,8 +65,8 @@ def _load_model():
 # ── helpers ───────────────────────────────────────────────────────────────────
 
 def _classify(text: str, model, kind: str) -> tuple[str, float, list]:
-    pred = model.predict([text])[0]
     proba = model.predict_proba([text])[0]
+    pred = model.classes_[proba.argmax()]
     confidence = emotion_intensity(proba)
     top5 = top_emotions(proba, model.classes_, k=5)
     return str(pred), confidence, top5
@@ -439,7 +439,7 @@ def app():
     )
 
     kind, model = _load_model()
-    st.caption(f"Active model: `{emotion_model_source()}` · {len(model.classes_)} emotion classes")
+    st.caption(f"Active model: `{emotion_model_source(model)}` · {len(model.classes_)} emotion classes")
 
     tab_write, tab_history, tab_report = st.tabs(
         ["✍️ Write & Classify", "📅 My Mood History", "📋 Mood Report"]
