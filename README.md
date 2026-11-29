@@ -97,11 +97,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-> **Optional:** For the transformer model (RoBERTa, ~500MB download on first run):
-> ```bash
-> pip install torch transformers
-> ```
-> The app will automatically use the best available model (transformer if installed, else sklearn).
+The bundled MiniLM model runs locally once dependencies are installed.
 
 ### 4. Run the app
 
@@ -115,17 +111,23 @@ Open **http://localhost:8501** in your browser.
 
 ## 🤖 Models
 
-The app supports multiple model backends with automatic fallback:
+The default is a fine-tuned MiniLM blended with the word and character TF-IDF logistic regression member of the existing ensemble. The bundled checkpoint requires no model download. The original RoBERTa checkpoint and sklearn models remain available as fallbacks.
 
-| Priority | Model | Accuracy | Notes |
-|---|---|---|---|
-| 1 | `SamLowe/roberta-base-go_emotions` | ~60–65% | Best accuracy; requires `torch` + `transformers` |
-| 2 | `goemotions-accuracy` | ~58% | Custom TF-IDF + LR, accuracy-tuned |
-| 3 | `goemotions-ensemble` | ~55% | Soft-voting ensemble of multiple classifiers |
-| 4 | `goemotions-improved` | ~52% | Improved word+char TF-IDF + LinearSVC |
-| 5 | `goemotions` | ~48% | Baseline TF-IDF + Logistic Regression |
+| Single-label GoEmotions test (4,590 comments) | Accuracy | Macro-F1 | Weighted F1 |
+|---|---:|---:|---:|
+| Fine-tuned MiniLM + TF-IDF logistic regression | 63.01% | 52.32% | 62.30% |
+| RoBERTa (previously recorded) | 61.79% | 50.69% | 61.12% |
+| Original soft-voting ensemble (reproduced) | 58.61% | 45.70% | 56.69% |
 
-The app detects which models are present and loads the best available one automatically.
+MiniLM + TF-IDF achieved 55.50% macro precision and 53.05% macro recall. It achieved **87.02% top-3 accuracy** (3,994 of 4,590 test labels appeared among the three suggestions). With the confidence cutoff selected on dev for at least 82% accepted accuracy, **81.63% of accepted test predictions were correct**, at **43.88% coverage** (2,014 accepted and 2,576 withheld). The benchmark's all-comment top-1 accuracy remains 63.01%. The [full report](models/goemotions_minilm_metrics.json) includes dev and test precision, recall, F1 and class supports. The [28-class test confusion matrix](models/goemotions_minilm_confusion.csv) contains raw counts. Training retained all 43,410 official train examples and their original annotations. Checkpoint, class offsets and blend were selected on the 4,548 single-label dev examples. The test split was scored after selection.
+
+```bash
+python scripts/benchmark_goemotions.py --split test --min-dev-accuracy 0.82 --confusion-csv models/goemotions_minilm_confusion.csv
+python scripts/benchmark_goemotions.py --split dev
+python scripts/train_minilm_goemotions.py --output models/goemotions-minilm
+```
+
+The training command needs the pinned public MiniLM base checkpoint. Pass `--offline` if the checkpoint is already cached. Use a trusted repository copy when loading the bundled sklearn pickle files. The reported results were reproduced with PyTorch 2.14.0, Transformers 5.17.0 and scikit-learn 1.7.2.
 
 ---
 
@@ -186,7 +188,7 @@ Analyses an **ordered sequence** of texts and detects whether negative emotions 
 | Category | Technologies |
 |---|---|
 | **UI Framework** | [Streamlit](https://streamlit.io/) |
-| **ML — Transformer** | [HuggingFace Transformers](https://huggingface.co/), `SamLowe/roberta-base-go_emotions` |
+| **ML — Transformer** | [Hugging Face Transformers](https://huggingface.co/), local GoEmotions MiniLM, optional RoBERTa |
 | **ML — Classical** | scikit-learn (TF-IDF, LogisticRegression, LinearSVC, VotingClassifier) |
 | **Data** | pandas, numpy |
 | **Charts** | Altair, Plotly |

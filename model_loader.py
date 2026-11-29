@@ -1,22 +1,16 @@
-"""Resolve which emotion model to load.
-
-Default preference when `models/prefer_transformer.json` says so (test acc >= 60%):
-  Hugging Face SamLowe/roberta-base-go_emotions via transformer_emotion.py
-
-Sklearn fallbacks (in order):
-1. Accuracy-tuned classical (if trained)
-2. Soft-voting ensemble
-3. Improved word+char LinearSVC
-4. Baseline GoEmotions TF-IDF + LR
-5. Legacy pickles
-"""
+"""Load the evaluated local classifier, with RoBERTa and sklearn fallbacks."""
 
 from __future__ import annotations
 
+from functools import lru_cache
 import json
+import logging
 from pathlib import Path
 
 import joblib
+from sklearn.linear_model import LogisticRegression
+
+_LOG = logging.getLogger(__name__)
 
 _APP_ROOT = Path(__file__).resolve().parent
 _MODELS = _APP_ROOT / "models"
@@ -49,48 +43,74 @@ def prefer_transformer() -> bool:
         return False
 
 
-def emotion_model_source() -> str:
-    if prefer_transformer():
-        try:
-            from transformer_emotion import transformers_available
-
-            if transformers_available():
-                return "transformer/roberta-go_emotions"
-        except Exception:
-            pass
-    for name, path in _CANDIDATES:
-        if path.is_file():
-            return name
-    return "none"
-
-
 def list_available_sklearn_models() -> list[tuple[str, Path]]:
     return [(name, path) for name, path in _CANDIDATES if path.is_file()]
 
 
+def _restore_logistic_compatibility(estimator):
+    if isinstance(estimator, LogisticRegression) and not hasattr(estimator, "multi_class"):
+        # The bundled ensemble was saved after sklearn removed this attribute.
+        # Older supported versions still read it when predicting probabilities.
+        estimator.multi_class = "multinomial" if len(estimator.classes_) > 2 else "ovr"
+    for _, value in getattr(estimator, "steps", ()):
+        _restore_logistic_compatibility(value)
+    for value in getattr(estimator, "estimators_", ()):
+        _restore_logistic_compatibility(value)
+
+
 def load_emotion_pipeline(prefer: str | None = None):
-    """Load a sklearn pipeline. If prefer matches a candidate name, use that file."""
-    if prefer:
-        for name, path in _CANDIDATES:
-            if name == prefer and path.is_file():
-                return joblib.load(path)
-    for _, path in _CANDIDATES:
-        if path.is_file():
-            return joblib.load(path)
-    raise FileNotFoundError(
-        f"No model found under {_MODELS}. "
-        "Train with: python scripts/train_goemotions_improved.py --ensemble"
-    )
+    """Load a local sklearn pipeline, preferring a requested candidate if it exists."""
+    candidates = dict(list_available_sklearn_models())
+    if not candidates:
+        raise FileNotFoundError(f"No sklearn model found under {_MODELS}.")
+    source = prefer if prefer in candidates else next(iter(candidates))
+    return _load_sklearn_model(source, candidates[source])
+
+
+@lru_cache(maxsize=None)
+def _load_sklearn_model(source: str, path: Path):
+    model = joblib.load(path)
+    _restore_logistic_compatibility(model)
+    model.source = source
+    return model
+
+
+def transformer_option() -> str | None:
+    from finetuned_emotion import MODEL_SOURCE, checkpoint_exists
+    from transformer_emotion import HF_MODEL_ID, transformers_available
+
+    if not transformers_available():
+        return None
+    if checkpoint_exists():
+        return MODEL_SOURCE
+    return HF_MODEL_ID if prefer_transformer() else None
+
+
+@lru_cache(maxsize=1)
+def load_preferred_transformer():
+    from finetuned_emotion import FineTunedEmotionModel, MODEL_SOURCE
+    from transformer_emotion import load_transformer_emotion_model
+
+    selected = transformer_option()
+    if selected == MODEL_SOURCE:
+        return FineTunedEmotionModel()
+    if selected is not None:
+        return load_transformer_emotion_model()
+    raise RuntimeError("No enabled transformer checkpoint is available.")
 
 
 def load_best_available():
-    """Return (kind, model) where kind is 'transformer' or 'sklearn'."""
-    if prefer_transformer():
-        try:
-            from transformer_emotion import load_transformer_emotion_model, transformers_available
-
-            if transformers_available():
-                return "transformer", load_transformer_emotion_model()
-        except Exception:
-            pass
+    """Return the selected model and its backend for normal app inference."""
+    try:
+        if transformer_option() is not None:
+            return "transformer", load_preferred_transformer()
+    except (ImportError, OSError, RuntimeError, ValueError) as error:
+        _LOG.warning("Transformer model unavailable, using the sklearn fallback: %s", error)
     return "sklearn", load_emotion_pipeline()
+
+
+def emotion_model_source(model=None) -> str:
+    """Report the model actually used by the caller."""
+    if model is None:
+        _, model = load_best_available()
+    return model.source

@@ -45,32 +45,27 @@ def _load_pipeline():
 class TransformerEmotionModel:
     """Thin wrapper so the rest of the app can treat it like sklearn predict_proba."""
 
+    source = HF_MODEL_ID
+
     def __init__(self):
         self._pipe = _load_pipeline()
-        # Fixed GoEmotions label order from the HF model config
-        labels = list(self._pipe.model.config.id2label.values())
-        self.classes_ = np.array(labels)
+        labels_by_id = self._pipe.model.config.id2label
+        self.classes_ = np.array([labels_by_id[i] for i in range(len(labels_by_id))])
 
     def predict(self, texts):
-        if isinstance(texts, str):
-            texts = [texts]
-        out = []
-        for text in texts:
-            scores = self._score_one(text)
-            out.append(self.classes_[int(np.argmax(scores))])
-        return np.array(out)
+        return self.classes_[self.predict_proba(texts).argmax(axis=1)]
 
     def predict_proba(self, texts):
-        if isinstance(texts, str):
-            texts = [texts]
-        rows = [self._score_one(t) for t in texts]
-        return np.vstack(rows)
-
-    def _score_one(self, text: str) -> np.ndarray:
-        results: list[dict[str, Any]] = self._pipe(text)[0]
-        # results is list of {label, score} for all classes
-        label_to_score = {r["label"]: float(r["score"]) for r in results}
-        return np.array([label_to_score.get(c, 0.0) for c in self.classes_], dtype=float)
+        texts = [texts] if isinstance(texts, str) else list(texts)
+        if not texts:
+            return np.empty((0, len(self.classes_)), dtype=float)
+        results: list[list[dict[str, Any]]] = self._pipe(texts, batch_size=16)
+        class_ids = {label: i for i, label in enumerate(self.classes_)}
+        scores = np.zeros((len(texts), len(self.classes_)), dtype=float)
+        for i, row in enumerate(results):
+            for item in row:
+                scores[i, class_ids[item["label"]]] = item["score"]
+        return scores
 
 
 def load_transformer_emotion_model() -> TransformerEmotionModel:

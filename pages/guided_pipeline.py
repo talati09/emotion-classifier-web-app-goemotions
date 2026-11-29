@@ -19,11 +19,12 @@ import numpy as np
 import pandas as pd
 import speech_recognition as sr
 import streamlit as st
-from deep_translator import GoogleTranslator
+from deep_translator.constants import GOOGLE_LANGUAGES_TO_CODES
 from gtts import gTTS
 
 from emotion_explain import emotion_intensity, top_contributing_words, top_emotions
-from model_loader import emotion_model_source, load_best_available, load_emotion_pipeline
+from guided_translation import TranslationError, english_text
+from model_loader import emotion_model_source, load_best_available
 import emotion_db
 from pages.emotionClassifier import (
     _EMOJI,
@@ -31,7 +32,7 @@ from pages.emotionClassifier import (
     _ensure_session_state,
 )
 
-# Prefer transformer (>=60% measured) when available; else best sklearn pickle.
+# Load the same default backend used by the classifier and journal.
 _kind, pipe_lr = load_best_available()
 
 
@@ -45,6 +46,11 @@ def get_prediction_proba(text):
 
 
 RESULT_AUDIO_FILE = "guided_pipeline_result.mp3"
+INPUT_LANGUAGES = {
+    "Auto-detect": "auto",
+    "English": "en",
+    **{label.title(): code for label, code in sorted(GOOGLE_LANGUAGES_TO_CODES.items()) if code != "en"},
+}
 
 
 def _transcribe_uploaded(file, language: str = "en-US") -> str:
@@ -118,12 +124,17 @@ def app():
 
     col1, col2 = st.columns(2)
     with col1:
-        auto_translate = st.checkbox("Auto-translate to English before classifying", value=True)
+        auto_translate = st.checkbox(
+            "Auto-translate to English before classifying",
+            value=True,
+            help="Keep this on for non-English text. Turn it off when your input is already in English.",
+        )
     with col2:
         speak_result = st.checkbox("Read the result aloud", value=True)
 
     raw_text = None
     run = False
+    source_language = "auto"
 
     if input_mode == "Type text":
         if "guided_pipeline_text" not in st.session_state:
@@ -133,7 +144,14 @@ def app():
         if st.session_state.shared_text and not st.session_state.guided_pipeline_text:
             st.session_state.guided_pipeline_text = st.session_state.shared_text
 
-        raw_text = st.text_area("What's on your mind?", key="guided_pipeline_text")
+        if auto_translate:
+            input_language = st.selectbox(
+                "Input language",
+                list(INPUT_LANGUAGES),
+                help="Choose a language if auto-detection gets short or romanized text wrong.",
+            )
+            source_language = INPUT_LANGUAGES[input_language]
+        raw_text = st.text_area("What's on your mind?", key="guided_pipeline_text").strip()
         run = st.button("Analyze my feelings", type="primary")
         if run and not raw_text:
             st.warning("Please type something first.")
@@ -157,6 +175,7 @@ def app():
     else:  # Record from microphone
         rec_lang = st.selectbox("Language you'll speak", ["English", "French"])
         rec_lang_code = "fr-FR" if rec_lang == "French" else "en-US"
+        source_language = "fr" if rec_lang == "French" else "en"
         duration = st.slider("Recording length (seconds)", min_value=5, max_value=30, value=10)
         run = st.button("Analyze my feelings", type="primary")
         if run:
@@ -170,22 +189,25 @@ def app():
     if not run or not raw_text:
         return
 
-    st.session_state.shared_text = raw_text
-    st.markdown("### What we heard")
+    st.markdown("### Original text" if input_mode == "Type text" else "### Transcript")
     st.info(raw_text)
 
     text_for_model = raw_text
     if auto_translate:
         with st.spinner("Checking translation..."):
             try:
-                translated = GoogleTranslator(source="auto", target="en").translate(raw_text)
-                if translated and translated.strip().lower() != raw_text.strip().lower():
-                    st.markdown("### Translated to English")
-                    st.info(translated)
-                    text_for_model = translated
-                    st.session_state.shared_text = translated
-            except Exception as e:
-                st.warning(f"Translation skipped, using original text instead: {e}")
+                text_for_model = english_text(raw_text, source_language)
+            except TranslationError:
+                st.error(
+                    "Could not translate this input to English. "
+                    "Try again, choose the input language, or enter an English translation."
+                )
+                return
+        if text_for_model != raw_text:
+            st.markdown("### Translated to English")
+            st.info(text_for_model)
+
+    st.session_state.shared_text = text_for_model
 
     with st.spinner("Classifying emotion..."):
         prediction = predict_emotion(text_for_model)
@@ -235,8 +257,7 @@ def app():
     _record_history(text_for_model, prediction, probability)
 
     st.caption(
-        f"Model: {emotion_model_source()} ({_kind}) · {len(pipe_lr.classes_)} possible emotions. "
-        "Measured test accuracy ~61.8% with the RoBERTa GoEmotions model. "
+        f"Model: {emotion_model_source(pipe_lr)} ({_kind}) · {len(pipe_lr.classes_)} possible emotions. "
         "This result is also saved to the Emotion Classifier tab's history."
     )
 
